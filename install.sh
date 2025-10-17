@@ -61,8 +61,6 @@ EOF
 }
 
 
-ui_header "Parsing options"
-
 while getopts ':o:h' opt; do
   case "$opt" in
     o)
@@ -151,7 +149,7 @@ for tool in "${GUI_TOOLS[@]}"; do
 done;
 ui_ok "GUI tool step complete"
 
-ui_header "updating ~/.zshrc to add the brew block"
+ui_header "Updating ~/.zshrc to add the brew block"
 # append/update zshrc block with brew
 ZSHRC="${ZDOTDIR:-$HOME}/.zshrc"
 START="# >>> diego-brew-shellenv >>>"
@@ -203,7 +201,7 @@ else
   ui_warn "skipping zshrc brew block (brew cant be resolved, you should look into this)"
 fi
 
-ui_header "installing Oh My Zsh (omz)"
+ui_header "Installing Oh My Zsh (omz)"
 # install oh my zsh
 if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
   RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
@@ -250,7 +248,7 @@ ui_info "You will be prompted per directory. Press Enter to continue a package."
 
 if command -v stow >/dev/null 2>&1; then
   for d in */; do
-    if ui_confirm_yes "do you want to symlink the contents of '${d}' to '${HOME}?' [y/N] (or just enter to continue) "; then
+    if ui_confirm_yes "do you want to symlink the contents of '${d}' to '${HOME}?' [y/Enter/N]"; then
       # success
       if stow -t "$HOME" -R "${d%/}"; then
         ui_ok "Stowed ${d%/}."
