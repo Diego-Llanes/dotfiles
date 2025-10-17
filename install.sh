@@ -164,17 +164,36 @@ else
   echo "TPM already present; skipping."
 fi
 
-# ask the user if they would like to use stow to symlink everything to their homedir
+# install uv
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
 if command -v stow >/dev/null 2>&1; then
-  read -r -p "Symlink packages in current dir into \$HOME with stow? [y/N] " ans
-  if [[ "$ans" == "y" || "$ans" == "Y" ]]; then
-    for d in */; do
-      stow -t "$HOME" -R "${d%/}"
-    done
-    echo "Stow complete."
-  else
-    echo "Skipped."
-  fi
+  for d in */; do
+    read -r -p "do you want to symlink the contents of '${d}' to '${HOME}?' [y/N] (or just enter to continue) " ans
+    [[ -z "$ans" || "$ans" =~ ^[Yy]$ ]] || { echo "Skipped ${d%/}."; continue; }
+    # success
+    if stow -t "$HOME" -R "${d%/}"; then
+      echo "Stowed ${d%/}."
+      continue
+    fi
+
+    echo "stow conflict for ${d%/}."
+    read -r -p "overwrite existing files into '${d%/}' (stow --adopt and then git reset)? [y/N] " overwrite
+    if [[ "$overwrite" =~ ^[Yy]$ ]]; then
+      if stow -t "$HOME" -R --adopt "${d%/}"; then
+        # After adopt, restore repo contents so only the symlinks remain changed.
+        if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+          git checkout -- "${d%/}"   # restore tracked files in that package dir
+        fi
+        echo "successfully overwrote the contents of ${d%/}!"
+      else
+        echo "overwrite failed for ${d%/}... please resolve manually. :("
+      fi
+    else
+      echo "skipping stow for ${d%/}."
+    fi
+  done
+    echo "done stowing!!! everything is all swagadellic now!!"
 else
-  echo "stow not installed; skipping."
+  echo "stow not is not installed, we probably tried to and something weird happened, please install `stow`"
 fi
