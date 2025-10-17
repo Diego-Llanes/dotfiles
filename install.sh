@@ -3,6 +3,55 @@ set -euo pipefail
 
 OS=""
 
+if [[ -t 1 ]]; then
+  BOLD=$'\e[1m'
+  DIM=$'\e[2m'
+  RED=$'\e[31m'
+  GRN=$'\e[32m'
+  YEL=$'\e[33m'
+  BLU=$'\e[34m'
+  MAG=$'\e[35m'
+  CYA=$'\e[36m'
+  RST=$'\e[0m'
+else
+  BOLD='' DIM='' RED='' GRN='' YEL='' BLU='' MAG='' CYA='' RST=''
+fi
+
+
+ui_header() { printf "\n${BOLD}${CYA}==>${RST} ${BOLD}%s${RST}\n" "$*"; }
+ui_info()   { printf "${BLU}✧${RST} %s\n" "$*"; }
+ui_ok()     { printf "${GRN}✓${RST} %s\n" "$*"; }
+ui_warn()   { printf "${YEL}!${RST} %s\n" "$*"; }
+ui_err()    { printf "${RED}✗${RST} %s\n" "$*" >&2; }
+
+
+ui_prompt() {
+  # usage: ui_prompt "Message [Y/n]"    (prints only; does not read)
+  printf "${MAG}?${RST} ${BOLD}%s${RST} " "$1"
+}
+
+ui_confirm_yes() (
+  # default YES on empty input
+  local prompt="$1"; local ans
+  if [[ ! -t 0 ]]; then return 0; fi
+  ui_prompt "${prompt} ${DIM}[Y/n]${RST}"
+  read -r ans
+  [[ -z "$ans" || "$ans" =~ ^[Yy]$ ]]
+)
+
+ui_confirm_no() (
+  # default NO on empty input
+  local prompt="$1"; local ans
+  if [[ ! -t 0 ]]; then return 1; fi
+  ui_prompt "${prompt} ${DIM}[y/N]${RST}"
+  read -r ans
+  [[ "$ans" =~ ^[Yy]$ ]]
+)
+
+
+printf "${BOLD}${MAG}dotfiles bootstrap${RST}\n"
+
+
 usage() {
   cat <<EOF
 Usage: $(basename "$0") [-o macos|linux] [-h]
@@ -11,29 +60,37 @@ Usage: $(basename "$0") [-o macos|linux] [-h]
 EOF
 }
 
+
+ui_header "Parsing options"
+
 while getopts ':o:h' opt; do
   case "$opt" in
     o)
       case "$OPTARG" in
         linux|Linux) OS="linux" ;;
         macos|MacOS|darwin|Darwin) OS="macos" ;;
-        *) echo "error: -o must be 'macos' or 'linux'" >&2; usage; exit 2 ;;
+        *) ui_err "error: -o must be 'macos' or 'linux'"; usage; exit 2 ;;
       esac
       ;;
     h) usage; exit 0 ;;
-    :) echo "error: -$OPTARG requires an argument" >&2; usage; exit 2 ;;
-    \?) echo "error: unknown option -$OPTARG" >&2; usage; exit 2 ;;
+    :) ui_err "error: -$OPTARG requires an argument"; usage; exit 2 ;;
+    \?) ui_err "error: unknown option -$OPTARG"; usage; exit 2 ;;
   esac
 done
 shift $((OPTIND-1))
+
+
+ui_header "Detecting operating system"
 
 if [[ -z "${OS}" ]]; then
   case "$(uname -s)" in
     Darwin) OS="macos" ;;
     Linux)  OS="linux" ;;
-    *) echo "error: unsupported OS: $(uname -s)" >&2; exit 3 ;;
+    *) ui_err "error: unsupported OS: $(uname -s)"; exit 3 ;;
   esac
 fi
+
+ui_ok "OS set to '${OS}'"
 
 have_brew() { command -v brew >/dev/null 2>&1; }
 
@@ -51,12 +108,15 @@ ensure_brew_in_path() {
   fi
 }
 
+ui_header "Ensuring Homebrew is installed and on PATH"
 if ! have_brew; then ensure_brew_in_path; fi
 if ! have_brew; then
+  ui_info "Installing Homebrew (this may take a while)..."
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
   ensure_brew_in_path
 fi
-if ! have_brew; then echo "error: brew not found after install" >&2; exit 4; fi
+if ! have_brew; then ui_err "error: brew not found after install"; exit 4; fi
+ui_ok "Homebrew is ready"
 
 # if we dont do this its not safe on all operating systems
 brew_has() { brew list --versions "$1" >/dev/null 2>&1; }
@@ -67,22 +127,31 @@ brew_cask_install_safe() {
   if [[ "$OS" == "macos" ]]; then
     brew_cask_has "$1" || brew install --cask "$@"
   else
-    echo "skipping cask '$1', it prolly aint available on linux :("
+    ui_warn "skipping cask '$1', it prolly aint available on linux :("
   fi
 }
 
 # cli tools allowed by both linux and macos
-CLI_TOOLS=("nvim" "vim" "eza" "yazi" "zoxide" "fzf" "tmux" "git" "stow" "lazygit" "gh")
+CLI_TOOLS=("nvim" "vim" "eza" "yazi" "zoxide" "fzf" "tmux" "git" "stow" "lazygit" "gh" "curl" "wget")
+
+ui_header "Installing CLI tools"
+ui_info "Tools: ${CLI_TOOLS[*]}"
 for tool in "${CLI_TOOLS[@]}"; do
     brew_install_safe $tool
 done;
+ui_ok "CLI tools installed"
 
 # macos only :(
 GUI_TOOLS=("firefox" "slack")
+
+ui_header "Installing GUI tools (macOS only)"
+ui_info "Casks: ${GUI_TOOLS[*]}"
 for tool in "${GUI_TOOLS[@]}"; do
     brew_cask_install_safe  $tool
 done;
+ui_ok "GUI tool step complete"
 
+ui_header "updating ~/.zshrc to add the brew block"
 # append/update zshrc block with brew
 ZSHRC="${ZDOTDIR:-$HOME}/.zshrc"
 START="# >>> diego-brew-shellenv >>>"
@@ -94,7 +163,7 @@ if [[ -z "${BREW_BIN}" ]]; then
   elif [[ -x /usr/local/bin/brew ]]; then BREW_BIN=/usr/local/bin/brew
   elif [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then BREW_BIN=/home/linuxbrew/.linuxbrew/bin/brew
   else
-    echo "warning: cannot resolve brew path for zshrc; skipping brew block in ur zshrc" >&2
+    ui_warn "warning: cannot resolve brew path for zshrc; skipping brew block in ur zshrc"
     BREW_BIN=""
   fi
 fi
@@ -126,74 +195,93 @@ append_block() {
 if [[ -n "$BREW_BIN" ]]; then
   remove_block "$START" "$END" "$ZSHRC"
   append_block "$START" "$END" "$ZSHRC" \
-    "# Homebrew shellenv (added $(date -u +'%Y-%m-%dT%H:%M:%SZ'))" \
     "if [ -x \"$BREW_BIN\" ]; then" \
     "  eval \"\$($BREW_BIN shellenv)\"" \
     "fi"
-  echo "Updated $ZSHRC with brew shellenv block."
+  ui_ok "updated $ZSHRC with brew shellenv block."
+else
+  ui_warn "skipping zshrc brew block (brew cant be resolved, you should look into this)"
 fi
 
+ui_header "installing Oh My Zsh (omz)"
 # install oh my zsh
 if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
   RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
   sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
 else
-  echo "Oh My Zsh already installed; skipping."
+  ui_info "Oh My Zsh already installed; skipping."
 fi
+ui_ok "omz complete"
 
-# install p10k
+ui_header "installing powerlevel10k (p10k)"
 P10K_DIR="$HOME/powerlevel10k"
 P10K_START="# >>> diego-p10k >>>"
 P10K_END="# <<< diego-p10k <<<"
 if [[ ! -d "$P10K_DIR" ]]; then
   git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "$P10K_DIR"
 else
-  echo "p10k already present; skipping clone."
+  ui_info "p10k already present; skipping clone."
 fi
 remove_block "$P10K_START" "$P10K_END" "$ZSHRC"
 append_block "$P10K_START" "$P10K_END" "$ZSHRC" \
   "if [ -r \"$P10K_DIR/powerlevel10k.zsh-theme\" ]; then" \
   "  source \"$P10K_DIR/powerlevel10k.zsh-theme\"" \
   "fi"
+ui_ok "p10k configured"
 
+ui_header "installing Tmux Plugin Manager (TPM)"
 # install tpm
 TPM_DIR="$HOME/.tmux/plugins/tpm"
 if [[ ! -d "$TPM_DIR" ]]; then
   git clone https://github.com/tmux-plugins/tpm "$TPM_DIR"
 else
-  echo "TPM already present; skipping."
+  ui_info "TPM already present; skipping."
 fi
+ui_ok "TPM ready"
+
+ui_header "installing uv"
 
 # install uv
-curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh > /dev/null 2>&1
+ui_ok "uv installed!"
+
+ui_header "Stowing dotfiles"
+ui_info "You will be prompted per directory. Press Enter to continue a package."
 
 if command -v stow >/dev/null 2>&1; then
   for d in */; do
-    read -r -p "do you want to symlink the contents of '${d}' to '${HOME}?' [y/N] (or just enter to continue) " ans
-    [[ -z "$ans" || "$ans" =~ ^[Yy]$ ]] || { echo "Skipped ${d%/}."; continue; }
-    # success
-    if stow -t "$HOME" -R "${d%/}"; then
-      echo "Stowed ${d%/}."
-      continue
-    fi
+    if ui_confirm_yes "do you want to symlink the contents of '${d}' to '${HOME}?' [y/N] (or just enter to continue) "; then
+      # success
+      if stow -t "$HOME" -R "${d%/}"; then
+        ui_ok "Stowed ${d%/}."
+        continue
+      fi
 
-    echo "stow conflict for ${d%/}."
-    read -r -p "overwrite existing files into '${d%/}' (stow --adopt and then git reset)? [y/N] " overwrite
-    if [[ "$overwrite" =~ ^[Yy]$ ]]; then
-      if stow -t "$HOME" -R --adopt "${d%/}"; then
-        # After adopt, restore repo contents so only the symlinks remain changed.
-        if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-          git checkout -- "${d%/}"   # restore tracked files in that package dir
+      ui_warn "stow conflict for ${d%/}."
+      if ui_confirm_no "overwrite existing files into '${d%/}' (stow --adopt and then git reset)? [y/N] "; then
+        if stow -t "$HOME" -R --adopt "${d%/}"; then
+          # After adopt, restore repo contents so only the symlinks remain changed.
+          if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            git checkout -- "${d%/}"   # restore tracked files in that package dir
+          fi
+          ui_ok "successfully overwrote the contents of ${d%/}!"
+        else
+          ui_err "overwrite failed for ${d%/}... please resolve manually. :("
         fi
-        echo "successfully overwrote the contents of ${d%/}!"
       else
-        echo "overwrite failed for ${d%/}... please resolve manually. :("
+        ui_info "skipping stow for ${d%/}."
       fi
     else
-      echo "skipping stow for ${d%/}."
+      ui_info "Skipped ${d%/}."
     fi
   done
-    echo "done stowing!!! everything is all swagadellic now!!"
+  ui_ok "done stowing!!! everything is all swagadellic now!!"
 else
-  echo "stow not is not installed, we probably tried to and something weird happened, please install `stow`"
+  ui_err "stow not is not installed, we probably tried to and something weird happened, please install \`stow\`"
 fi
+
+ui_ok "All steps complete"
+
+printf "${MAG}heads up:${RST} restart your shell for ${CYA}brew${RST} and ${CYA}p10k${RST} to take effect.\n"
+printf "run ${MAG}'source ~/.zshrc'${RST}\n\n"
+printf "${MAG}heads up (pt 2.):${RST} when you spin up tmux for the first time you will need to do '<C-a> I' to install all of the packages that we need.\n"

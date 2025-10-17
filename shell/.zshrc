@@ -175,8 +175,6 @@ test -e "${HOME}/.iterm2_shell_integration.zsh" && source "${HOME}/.iterm2_shell
 
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
-export PATH="$PATH:/Users/jakefettig/.local/bin"
-source ~/powerlevel10k/powerlevel10k.zsh-theme
 eval "$(zoxide init zsh)"
 alias cd=z
 
