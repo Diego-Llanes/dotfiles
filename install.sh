@@ -114,23 +114,66 @@ if ! have_brew; then
   ensure_brew_in_path
 fi
 if ! have_brew; then ui_err "error: brew not found after install"; exit 4; fi
-ui_ok "Homebrew is ready"
+ui_ok "brew is ready"
 
 # if we dont do this its not safe on all operating systems
 brew_has() { brew list --versions "$1" >/dev/null 2>&1; }
-brew_install_safe() { brew_has "$1" || brew install "$@"; }
+brew_install_safe() {
+  local pkg="$1"
+  if brew_has "$pkg"; then
+    ui_info "already installed: ${pkg}"
+    return 0
+  fi
+  ui_info "installing: ${pkg}"
+  if brew install "$@"; then
+    ui_ok "installed: ${pkg}"
+    return 0
+  else
+    local rc=$?
+    ui_err "failed to install: ${pkg} (exit code ${rc})"
+    return $rc
+  fi
+}
 
 brew_cask_has() { brew list --cask --versions "$1" >/dev/null 2>&1; }
 brew_cask_install_safe() {
+  local pkg="$1"
   if [[ "$OS" == "macos" ]]; then
-    brew_cask_has "$1" || brew install --cask "$@"
+    if brew_cask_has "$pkg"; then
+      ui_info "Already installed (cask): ${pkg}"
+      return 0
+    fi
+    ui_info "Installing (cask): ${pkg}"
+    if brew install --cask "$@"; then
+      ui_ok "Installed (cask): ${pkg}"
+      return 0
+    else
+      local rc=$?
+      ui_err "Failed to install (cask): ${pkg} (exit ${rc})"
+      return $rc
+    fi
   else
-    ui_warn "skipping cask '$1', it prolly aint available on linux :("
+    ui_warn "skipping cask '${pkg}', it prolly aint available on linux :("
+    return 0
   fi
 }
 
 # cli tools allowed by both linux and macos
-CLI_TOOLS=("nvim" "vim" "eza" "yazi" "zoxide" "fzf" "tmux" "git" "stow" "lazygit" "gh" "curl" "wget")
+CLI_TOOLS=(
+  "nvim"
+  "vim"
+  "eza"
+  "yazi"
+  "zoxide"
+  "fzf"
+  "tmux"
+  "git"
+  "stow"
+  "lazygit"
+  "gh"
+  "curl"
+  "wget"
+)
 
 ui_header "Installing CLI tools"
 ui_info "Tools: ${CLI_TOOLS[*]}"
@@ -248,7 +291,7 @@ ui_info "You will be prompted per directory. Press Enter to continue a package."
 
 if command -v stow >/dev/null 2>&1; then
   for d in */; do
-    if ui_confirm_yes "do you want to symlink the contents of '${d}' to '${HOME}?' [y/Enter/N]"; then
+    if ui_confirm_yes "do you want to symlink the contents of '${d}' to '${HOME}?' [y/<CR>/N]"; then
       # success
       if stow -t "$HOME" -R "${d%/}"; then
         ui_ok "Stowed ${d%/}."
