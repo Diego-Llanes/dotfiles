@@ -67,22 +67,20 @@ brew_cask_install_safe() {
   if [[ "$OS" == "macos" ]]; then
     brew_cask_has "$1" || brew install --cask "$@"
   else
-    echo "skipping cask '$1', it prolly aint available on linux
+    echo "skipping cask '$1', it prolly aint available on linux :("
   fi
 }
 
 # cli tools allowed by both linux and macos
-CLI_TOOLS=("nvim" "vim" "eza" "yazi" "zoxide" "fzf" "tmux" "git" "stow" "lazygit")
+CLI_TOOLS=("nvim" "vim" "eza" "yazi" "zoxide" "fzf" "tmux" "git" "stow" "lazygit" "gh")
 for tool in "${CLI_TOOLS[@]}"; do
     brew_install_safe $tool
 done;
 
 # macos only :(
-brew_cask_install_safe firefox
-brew_cask_install_safe slack
 GUI_TOOLS=("firefox" "slack")
 for tool in "${GUI_TOOLS[@]}"; do
-    brew_install_safe $tool
+    brew_cask_install_safe  $tool
 done;
 
 # append/update zshrc block with brew
