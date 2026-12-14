@@ -2,9 +2,11 @@ export PAGER="less"
 export EDITOR="nvim"
 export PATH=/usr/local/bin:$PATH
 
-export CC=/opt/homebrew/bin/gcc-12
-export LDFLAGS="-L/opt/homebrew/opt/libomp/lib"
-export CPPFLAGS="-I/opt/homebrew/opt/libomp/include"
+if [[ "$(uname)" == Darwin ]]; then
+  export CC=/opt/homebrew/bin/gcc-12
+  export LDFLAGS="-L/opt/homebrew/opt/libomp/lib"
+  export CPPFLAGS="-I/opt/homebrew/opt/libomp/include"
+fi
 # source /usr/share/fzf/key-bindings.zsh
 # source /usr/share/fzf/completion.zsh
 
@@ -21,7 +23,7 @@ import matplotlib.pyplot as plt;
 import pandas as pd;
 from tabulate import tabulate;"
 '
-alias firefox='open -a Firefox'
+[[ "$(uname)" == Darwin ]] && alias firefox='open -a Firefox'
 alias htop="bpytop"
 alias lg="lazygit"
 alias n="nvim"
