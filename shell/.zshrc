@@ -192,3 +192,11 @@ if [ -r "/home/diego/powerlevel10k/powerlevel10k.zsh-theme" ]; then
   source "/home/diego/powerlevel10k/powerlevel10k.zsh-theme"
 fi
 # <<< diego-p10k <<<
+
+# macOS-style editing (kitty sends these for Cmd/Alt+arrows/backspace); keep last so plugins don't override
+bindkey '^[b' backward-word       # Alt+Left
+bindkey '^[f' forward-word        # Alt+Right
+bindkey '^U'  backward-kill-line  # Cmd+Backspace
+bindkey '^W'  backward-kill-word  # Alt+Backspace
+bindkey '^[[H' beginning-of-line   # Cmd+Left (Home)
+bindkey '^[[F' end-of-line         # Cmd+Right (End)
